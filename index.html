@@ -515,7 +515,17 @@ function topCode(c){
   if(!c) return '<span class="muted">none found</span>';
   return `<span class="code">${esc(c.code)}</span> <b>${esc(c.label)}</b><small>at ${esc(c.retailer)} (${money(c.total)})`
     + `${c.fit === 'check' ? ' · ◇ check it covers this item' : c.scope === 'sitewide' ? ' · site-wide' : ''}`
-    + `${c.min_spend != null ? ' · min spend ' + money(c.min_spend) : ''}${c.new_customers ? ' · new customers' : ''}</small>`;
+    + `${c.min_spend != null ? ' · min spend ' + money(c.min_spend) : ''}${c.new_customers ? ' · new customers' : ''}`
+    + `${c.expires ? ' · ends ' + esc(dShort(c.expires)) : ''}${codeProof(c)}</small>`;
+}
+// how sure we are the code works today (codes.evidence), in words, never colour
+function codeProof(c){
+  const f = (c.flags || []).join(' | ');
+  if(f.includes('accepted in the shop\'s basket today on another item')) return ' · ✓ works at this shop today';
+  if(f.includes('accepted in the shop\'s basket today')) return ' · ✓ tested on this item today';
+  if(f.includes('shop\'s own site today') || c.source === 'banner') return ' · on the shop\'s own site';
+  if(f.includes('shared by a VoucherCodes user')) return ' · unconfirmed';
+  return '';
 }
 function coverage(){
   const items = [];
