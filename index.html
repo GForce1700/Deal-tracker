@@ -247,6 +247,38 @@ tr.hd>td{background:rgba(255,255,255,.028);padding:16px 18px 18px}
 .nm{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:5px 0;border-bottom:1px dotted var(--grid);font-size:13px}
 .nm time{font-weight:700;color:var(--ink2);font-size:12px;white-space:nowrap}.nm .nmt{flex:1 1 420px;min-width:0;overflow-wrap:anywhere}
 .nm a{color:var(--accent);font-weight:650;text-decoration:none;white-space:nowrap}.nm a:hover{text-decoration:underline}
+/* ---- post popup (George, 29 Nov 2026): any post opens whole in a modal; outside click / ✕ / Esc closes ---- */
+.ni{margin:0 -8px;padding-left:8px;padding-right:8px}
+[data-npost]{cursor:pointer;border-radius:8px;transition:background .2s}
+[data-npost]:hover{background:rgba(var(--acc),.07)}
+[data-npost]:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.nopen{font-weight:750;color:var(--ink);white-space:nowrap;border-bottom:1px dotted var(--ink2)}
+html.npop-lock{overflow:hidden;scrollbar-gutter:stable}
+.npop{padding:0;border:1px solid var(--card-b);border-radius:var(--r);background:#0b1226;color:var(--ink);
+  width:min(800px,92vw);max-width:92vw;max-height:88vh;box-shadow:var(--glow);overflow:hidden}
+.npop[open]{display:flex;flex-direction:column;animation:rise .35s var(--ease)}
+.npop::backdrop{background:rgba(3,5,12,.74);backdrop-filter:blur(3px)}
+.npop-hd{display:grid;grid-template-columns:1fr auto;gap:8px 12px;align-items:start;padding:14px 18px 12px;border-bottom:1px solid var(--grid)}
+.npop-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px}
+.npop-meta time{font-weight:700;color:var(--ink2);margin-right:4px}
+.npop-hd h3{grid-column:1/-1;margin:0;font-size:15px;font-weight:750}
+.npop-x{font:inherit;font-size:12.5px;font-weight:750;color:var(--ink);background:rgba(255,255,255,.05);border:1.5px solid var(--ink2);
+  border-radius:9px;padding:5px 11px;cursor:pointer}
+.npop-x:hover{border-color:var(--accent)}
+.npop-bd{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:16px 20px 20px;font-size:14.5px;line-height:1.6}
+.npop-tx{margin:0 0 14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.npop a{color:var(--accent);font-weight:650;text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
+.npop h4{margin:18px 0 8px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3)}
+.npop-img{display:grid;gap:12px;margin:4px 0 6px}
+.npop-img a{display:block;border:1px solid var(--card-b);border-radius:10px;overflow:hidden;background:rgba(255,255,255,.03);line-height:0}
+.npop-img img{display:block;max-width:100%;max-height:72vh;height:auto;margin:0 auto}
+.npop-gone{padding:12px 14px;font-size:13px;line-height:1.5;color:var(--ink2);border:1.5px dashed var(--ink3);border-radius:10px}
+.npop-emb{border-left:3px solid var(--grid2);padding:4px 0 4px 12px;margin:0 0 12px}
+.npop-emb p{margin:4px 0 0;font-size:13.5px;color:var(--ink2);white-space:pre-wrap;overflow-wrap:anywhere}
+.npop-ln{margin:0;padding:0;list-style:none;display:grid;gap:6px;font-size:13.5px}
+.npop-ln small{display:block;color:var(--ink3);font-weight:500;text-decoration:none;overflow-wrap:anywhere}
+.npop-ft{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:11px 18px;border-top:1px solid var(--grid);font-size:12.5px}
+.npop-ft .sp{flex:1}
 
 @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
@@ -762,10 +794,8 @@ function freshness(d, s){
 async function boot(){
   const repo = read(RKEY) || CFG.repo, tok = read(KEY);
   if(!LOCAL && (!repo || !tok)) return ask();
-  let data, status, news;
-  // news.json (NEWS-FEED C3) is its own file: a missing or failed one only empties the News tab
-  try{ [data, status, news] = await Promise.all([get(repo, tok, 'data.json'), get(repo, tok, 'status.json').catch(() => null),
-                                                 get(repo, tok, 'news.json').catch(() => null)]); }
+  let data, status;
+  try{ [data, status] = await Promise.all([get(repo, tok, 'data.json'), get(repo, tok, 'status.json').catch(() => null)]); }
   catch(e){ const c = e.message;
     return ask(c === '401' || c === '403' ? 'GitHub refused that token (expired, or not scoped to this repo). Paste a fresh read-only token.'
       : c === '404' ? `Nothing at ${repo}/data.json. Check the repo name, or whether the nightly publish has run yet.`
@@ -773,7 +803,6 @@ async function boot(){
   if(data.schema !== CFG.schema) return ask(`This page reads ${CFG.schema} but the data is ${data.schema}. If tonight's build just changed it, GitHub Pages can lag a few minutes: hard-refresh (Ctrl+F5). Still wrong after that? Rebuild the shell.`);
   freshness(data, status);
   $('deals-data').textContent = JSON.stringify(data);
-  $('cockpit-news').textContent = news ? JSON.stringify(news) : '';
   $('gate').hidden = true;
   window.__deals();
 }
