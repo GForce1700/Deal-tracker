@@ -223,6 +223,31 @@ tr.hd>td{background:rgba(255,255,255,.028);padding:16px 18px 18px}
 .psum{display:flex;gap:26px;font-size:13px;color:var(--ink2)}.psum b{display:block;font-size:22px;color:var(--ink);font-weight:800}
 .mult{font-size:12px;line-height:1.5;white-space:nowrap}
 
+/* ---- news tab (NEWS-FEED C1): border style + glyph + word carry every state, never hue ---- */
+.nstrip{flex-wrap:wrap;gap:14px}.nstrip .sp{flex:1}
+.nfs{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 18px}
+.nfs .lbl{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);font-weight:700;margin-right:4px}
+.nf{font:inherit;font-size:12.5px;font-weight:700;color:var(--ink2);background:rgba(255,255,255,.04);border:1px dotted var(--ink2);
+  border-radius:8px;padding:3px 10px;cursor:pointer}
+.nf small{color:var(--ink3);font-weight:600;margin-left:3px}
+.nf[aria-pressed=true]{color:var(--ink);border:2px solid var(--accent);background:rgba(var(--acc),.16)}
+.news3{align-items:start}
+.ni{border-top:1px solid var(--grid);padding:10px 0 12px}.ni:first-of-type{border-top:0;padding-top:2px}
+.ni header{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px}
+.ni time{font-weight:700;color:var(--ink2);margin-right:4px}
+.nk{font-weight:800;font-size:12px;border:1.5px solid var(--ink);border-radius:6px;padding:0 6px}
+.nby{font-size:11px;font-weight:600;color:var(--ink2);border:1px dotted var(--ink3);border-radius:5px;padding:0 5px;cursor:help}
+.ni .nh{display:block;margin-top:6px;font-size:13.5px}
+.ni p{margin:6px 0;font-size:13.5px;white-space:pre-line;overflow-wrap:anywhere}
+.ni footer{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px}
+.ni a{color:var(--accent);font-weight:650;text-decoration:none}.ni a:hover{text-decoration:underline}
+.nmore{margin-top:8px}.nchk>div{margin:4px 0;font-size:13px}
+.hnews{margin-top:16px;padding-top:12px;border-top:1px solid var(--grid)}
+.hnews h4{margin:0 0 8px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);display:flex;gap:8px;align-items:center}
+.nm{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:5px 0;border-bottom:1px dotted var(--grid);font-size:13px}
+.nm time{font-weight:700;color:var(--ink2);font-size:12px;white-space:nowrap}.nm .nmt{flex:1 1 420px;min-width:0;overflow-wrap:anywhere}
+.nm a{color:var(--accent);font-weight:650;text-decoration:none;white-space:nowrap}.nm a:hover{text-decoration:underline}
+
 @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 .wrap{max-width:1500px}
@@ -737,8 +762,10 @@ function freshness(d, s){
 async function boot(){
   const repo = read(RKEY) || CFG.repo, tok = read(KEY);
   if(!LOCAL && (!repo || !tok)) return ask();
-  let data, status;
-  try{ [data, status] = await Promise.all([get(repo, tok, 'data.json'), get(repo, tok, 'status.json').catch(() => null)]); }
+  let data, status, news;
+  // news.json (NEWS-FEED C3) is its own file: a missing or failed one only empties the News tab
+  try{ [data, status, news] = await Promise.all([get(repo, tok, 'data.json'), get(repo, tok, 'status.json').catch(() => null),
+                                                 get(repo, tok, 'news.json').catch(() => null)]); }
   catch(e){ const c = e.message;
     return ask(c === '401' || c === '403' ? 'GitHub refused that token (expired, or not scoped to this repo). Paste a fresh read-only token.'
       : c === '404' ? `Nothing at ${repo}/data.json. Check the repo name, or whether the nightly publish has run yet.`
@@ -746,6 +773,7 @@ async function boot(){
   if(data.schema !== CFG.schema) return ask(`This page reads ${CFG.schema} but the data is ${data.schema}. If tonight's build just changed it, GitHub Pages can lag a few minutes: hard-refresh (Ctrl+F5). Still wrong after that? Rebuild the shell.`);
   freshness(data, status);
   $('deals-data').textContent = JSON.stringify(data);
+  $('cockpit-news').textContent = news ? JSON.stringify(news) : '';
   $('gate').hidden = true;
   window.__deals();
 }
