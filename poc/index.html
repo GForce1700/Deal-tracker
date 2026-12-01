@@ -394,10 +394,23 @@ a{color:var(--accent)}
 tr.stale td{color:var(--ink3);font-style:italic}
 #poc-act,#poc-scan{font:inherit;font-weight:800;padding:7px 14px;border-radius:10px;border:2px solid var(--accent);background:rgba(var(--acc),.15);color:var(--ink);cursor:pointer}
 .review button[disabled]{opacity:.45;cursor:not-allowed}
-.sheet{position:fixed;inset:0;z-index:60;display:grid;place-items:end center;background:rgba(4,7,16,.7)}
+/* the popup sits in the middle of what the phone actually shows (George, 2026-12-01: it opened below the page);
+   100dvh is the visible height, without the browser's own bars; 100vh is the fallback for older browsers */
+.sheet{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:16px;background:rgba(4,7,16,.7)}
 .sheet[hidden]{display:none}
-.sheet .card{width:min(620px,100vw);max-height:92vh;overflow-y:auto;border-radius:16px 16px 0 0;padding:18px 18px 28px;display:grid;gap:12px}
-@media (min-width:760px){.sheet{place-items:center}.sheet .card{border-radius:16px}}
+.sheet .card{width:min(620px,100%);max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);overflow-y:auto;margin:0;
+  border-radius:16px;padding:18px 18px 22px;display:grid;gap:12px}
+/* Scan now's bar: track + fill + percentage + words (never colour alone); stripes move while the percentage is unknown */
+.poc-progress{margin:-4px 0 14px;padding:10px 12px;border:2px solid var(--accent);border-radius:12px}
+.poc-progress[hidden]{display:none}
+.prog-h{display:block;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink3);margin-bottom:6px}
+.prog{height:14px;border:2px solid var(--ink2);border-radius:999px;overflow:hidden;background:rgba(255,255,255,.04)}
+.prog i{display:block;height:100%;background:var(--accent);transition:width .6s ease}
+.prog.busy i{background:repeating-linear-gradient(45deg,var(--accent) 0 8px,transparent 8px 16px);background-size:22.6px 22.6px;
+  animation:prog-busy 1s linear infinite}
+@keyframes prog-busy{to{background-position:22.6px 0}}
+@media (prefers-reduced-motion: reduce){.prog.busy i{animation:none}.prog i{transition:none}}
+.prog-t{margin:6px 0 0;font-size:13px;line-height:1.45}
 body.sheet-open{overflow:hidden}
 .sh-head{display:flex;align-items:center;justify-content:space-between;font-size:18px}
 .acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
@@ -433,6 +446,7 @@ body.sheet-open{overflow:hidden}
   <div class="pills"><div id="fresh" class="fresh"></div><div id="bf" class="fresh"></div><button type="button" id="poc-scan">↻ Scan now</button><button type="button" id="poc-act">⚡ Actions</button></div>
 </header>
 <div id="poc-strip" class="poc-strip"></div>
+<div id="poc-progress" class="poc-progress" hidden role="status" aria-live="polite"></div>
 <button class="side-toggle" type="button" aria-controls="side" aria-expanded="false"></button>
 <div class="layout">
 <aside class="side" id="side"><button class="side-close" type="button">✕ Close</button><nav class="sidenav" aria-label="Items"></nav></aside>
@@ -523,8 +537,36 @@ function freshLine(poc, today){
   if(poc.next_cloud) parts.push('next cloud ' + when(poc.next_cloud, today));
   return parts.join(' · ');
 }
+// Scan now's bar from the cloud's own progress file (poc/.tmp/deals/scan.json, poc_cloud.Progress).
+// mine = {id, at}: this device's request and when it was sent (UTC ISO). Real numbers only; no timer guessing.
+function scanProgress(scan, mine, nowMs){
+  var sent = Date.parse(mine.at), mins = Math.max(0, Math.round((nowMs - sent) / 6e4));
+  var took = mins < 1 ? 'just now' : mins + ' min';
+  var ours = !!(scan && scan.requests && scan.requests.indexOf(mine.id) >= 0);
+  if(!ours){
+    if(mins >= 10) return {state: 'stale', pct: null, took: took,
+      label: 'Not picked up after 10 minutes: the cloud may be busy with another run. This page refreshes when it lands.'};
+    return {state: 'sent', pct: null, took: took, label: 'Sent. Waiting for the cloud to pick it up (usually under a minute)'};
+  }
+  var d = scan.done || 0, t = scan.total || 0;
+  if(scan.state === 'done') return {state: 'done', pct: 100, took: took, label: 'Done. Refreshing the page'};
+  if(scan.state === 'failed') return {state: 'failed', pct: 100, took: took, label: 'The scan failed; the page keeps the last good prices'};
+  if(scan.phase === 'building') return {state: 'running', pct: 97, took: took, label: 'Building the page'};
+  if(scan.phase === 'codes') return {state: 'running', pct: Math.round(80 + (t ? 17 * d / t : 0)), took: took,
+    label: t ? 'Checking discount codes: ' + d + ' of ' + t + ' shops' : 'Prices read. Checking discount codes'};
+  return {state: 'running', pct: t ? Math.max(2, Math.round(80 * d / t)) : 2, took: took,
+    label: t ? 'Reading shops: ' + d + ' of ' + t + ' pages' : 'Picked up. Starting to read the shops'};
+}
+// the bar: a bordered track, a fill, the percentage in words and a glyph, so it never rests on colour
+function scanBar(p){
+  var g = p.state === 'done' ? '●' : p.state === 'failed' || p.state === 'stale' ? '■' : '◆';
+  return '<div class="prog' + (p.pct == null ? ' busy' : '') + '" role="progressbar" aria-valuemin="0" aria-valuemax="100"'
+    + (p.pct == null ? '' : ' aria-valuenow="' + p.pct + '"') + '><i style="width:' + (p.pct == null ? 100 : p.pct) + '%"></i></div>'
+    + '<p class="prog-t"><b>' + g + ' ' + (p.pct == null ? '' : p.pct + '% · ') + esc(p.label) + '</b> · ' + esc(p.took) + '</p>';
+}
 return {KINDS: KINDS, esc: esc, when: when, staleTag: staleTag, scanTag: scanTag, reqId: reqId, money: money,
-        buildRequest: buildRequest, describe: describe, freshLine: freshLine, dayLabel: dayLabel};
+        buildRequest: buildRequest, describe: describe, freshLine: freshLine, dayLabel: dayLabel,
+        scanProgress: scanProgress, scanBar: scanBar};
 })();
 </script>
 <script>window.__deals = function(){
@@ -990,8 +1032,6 @@ window.pocChrome = function(data){
   var bits = ['<span class="pf">' + POC.esc(POC.freshLine(poc, m.today)) + '</span>'];
   if(m.offline_at) bits.unshift('<b>◇ OFFLINE</b> showing the copy from ' + POC.esc(POC.when(m.offline_at.slice(0, 19).replace('Z', ''), m.today)));
   if(guard.ok === false) bits.unshift('<b>■ TAMPER GUARD</b> ' + POC.esc(guard.note || ''));
-  var sc = scanState();
-  if(sc) bits.unshift('<b>◇ Scan running</b> since ' + POC.esc(sc.label) + ': this page refreshes itself when it lands');
   var waiting = REMOTE.length + queue().length;
   if(waiting) bits.push('<b>' + waiting + '</b> request' + (waiting === 1 ? '' : 's') + ' waiting');
   $('poc-strip').innerHTML = bits.join(' · ');
@@ -1034,29 +1074,48 @@ function form(kind){
   return h;
 }
 function val(id){ var e = $(id); return e ? e.value : ''; }
+var PROG = null;   // the latest scanProgress() for this device's scan
 function scanSheet(){
   var left = (DATA.meta.poc || {}).run_now_left, none = left === 0, s = scanState();
   var h = '<div class="sh-head"><b>Scan now</b><button type="button" class="ghost" data-a="close">✕ Close</button></div>';
-  if(s) h += '<p class="sent">◇ A scan is already running (started ' + POC.esc(s.label) + '). The page refreshes itself when it lands.</p>';
-  h += '<div class="review"><p>Read every shop the cloud reads, now (about 130 pages). This page refreshes itself when the scan lands, '
-    + 'in about 15 minutes. The Chrome-only shops wait for the laptop\'s next run.</p>'
-    + '<p><b>' + (left == null ? 'Up to 4' : left + ' of 4') + '</b> scans left today.</p>'
-    + '<div class="gate-row"><button type="button" data-a="scan-go"' + (none || s ? ' disabled' : '') + '>↻ Scan now</button>'
-    + '<button type="button" class="ghost" data-a="close">Cancel</button></div></div>';
+  if(s){
+    h += '<div class="review">' + POC.scanBar(PROG || POC.scanProgress(null, s, Date.now()))
+      + '<p class="muted">You can close this; the bar stays at the top of the page, and the page refreshes itself when the scan lands.</p></div>';
+  } else {
+    h += '<div class="review"><p>Read every shop the cloud reads, now (about 130 pages). A bar shows each step as the cloud '
+      + 'reports it, and the page refreshes itself when the scan lands (about 15 minutes). The Chrome-only shops wait for '
+      + 'the laptop\'s next run.</p><p><b>' + (left == null ? 'Up to 4' : left + ' of 4') + '</b> scans left today.</p>'
+      + '<div class="gate-row"><button type="button" data-a="scan-go"' + (none ? ' disabled' : '') + '>↻ Scan now</button>'
+      + '<button type="button" class="ghost" data-a="close">Cancel</button></div></div>';
+  }
   if(A.sent) h += '<p class="sent" role="status">' + A.sent + '</p>';
   $('poc-sheet-body').innerHTML = h;
 }
-// poll the status file once a minute after a scan; reload when the cloud has published since it started
+function drawScan(){
+  var s = scanState(), box = $('poc-progress');
+  if(!s){ box.hidden = true; box.innerHTML = ''; return; }
+  PROG = PROG || POC.scanProgress(null, s, Date.now());
+  box.hidden = false;
+  box.innerHTML = '<b class="prog-h">↻ Scan</b>' + POC.scanBar(PROG);
+  if(A.kind === 'scan' && !$('poc-sheet').hidden) scanSheet();
+}
+// read the cloud's progress file every 15 s while this device's scan runs; reload the page when it is done
+var WATCHING = false;
 function watchScan(){
   var s = scanState();
-  if(!s || LOCAL) return;
-  if(Date.now() - Date.parse(s.at) > 40 * 6e4){ store(SCAN, null); if(DATA) window.pocChrome(DATA); return; }
-  setTimeout(function(){
-    get(read(RKEY) || CFG.repo, read(KEY), CFG.path + 'status.json').then(function(st){
-      if(st && st.published_at && st.published_at !== s.pub && Date.parse(st.published_at) > Date.parse(s.local)){ store(SCAN, null); location.reload(); }
-      else watchScan();
-    }, watchScan);
-  }, 60000);
+  if(!s){ drawScan(); return; }
+  if(Date.now() - Date.parse(s.at) > 45 * 6e4){ store(SCAN, null); PROG = null; drawScan(); return; }
+  drawScan();
+  if(WATCHING) return;
+  WATCHING = true;
+  get(read(RKEY) || CFG.repo, read(KEY), CFG.path.replace(/dashboard-app\/deals\/$/, '.tmp/deals/') + 'scan.json').catch(function(){ return null; })
+    .then(function(scan){
+      PROG = POC.scanProgress(scan, s, Date.now());
+      drawScan();
+      if(PROG.state === 'done'){ store(SCAN, null); setTimeout(function(){ location.reload(); }, 2500); return; }
+      if(PROG.state === 'failed'){ setTimeout(function(){ store(SCAN, null); PROG = null; drawScan(); }, 120000); return; }
+      setTimeout(function(){ WATCHING = false; watchScan(); }, 15000);
+    });
 }
 function sheet(){
   if(A.kind === 'scan') return scanSheet();
@@ -1087,17 +1146,16 @@ document.addEventListener('click', function(ev){
   var t = ev.target.closest('[data-k],[data-a],#poc-act,#poc-scan');
   if(!t) return;
   if(t.id === 'poc-act'){ A = {kind: null, req: null}; $('poc-sheet').hidden = false; document.body.classList.add('sheet-open'); return sheet(); }
-  if(t.id === 'poc-scan'){ A = {kind: 'scan', req: null}; $('poc-sheet').hidden = false; document.body.classList.add('sheet-open'); return sheet(); }
+  if(t.id === 'poc-scan'){ A = {kind: 'scan', req: null}; $('poc-sheet').hidden = false; document.body.classList.add('sheet-open');
+    sheet(); $('poc-sheet-body').scrollTop = 0; return; }
   if(t.dataset.a === 'scan-go'){
     var req = POC.buildRequest('run-now', {}, new Date(), rnd(), /Android|iPhone/.test(navigator.userAgent) ? 'phone' : 'desktop');
     var now = new Date(), hhmm = ('0' + now.getHours()).slice(-2) + ':' + ('0' + now.getMinutes()).slice(-2);
     put(req).then(function(ok){
       if(!ok){ A.sent = '✗ GitHub refused it; no scan started.'; return; }
-      var pad = function(n){ return ('0' + n).slice(-2); };
-      var local = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate()) + 'T' + pad(now.getHours()) + ':' + pad(now.getMinutes()) + ':' + pad(now.getSeconds());
-      store(SCAN, JSON.stringify({at: now.toISOString(), local: local, label: hhmm, pub: (STATUS || {}).published_at || ''}));
+      store(SCAN, JSON.stringify({id: req.body.id, at: now.toISOString(), label: hhmm}));
+      PROG = null; A.sent = '';
       REMOTE.push(req.name);
-      A.sent = '✓ Scan started at ' + hhmm + '. This page refreshes itself when it lands (about 15 minutes); you can close the app meanwhile.';
       watchScan();
     }, function(e){ A.sent = e.message === 'token' ? '✗ GitHub refused the token. No scan started.' : '◇ Offline: no scan started. Try again when you are back online.'; })
     .then(function(){ sheet(); window.pocChrome(DATA); });
