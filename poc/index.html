@@ -539,22 +539,35 @@ function freshLine(poc, today){
 }
 // Scan now's bar from the cloud's own progress file (poc/.tmp/deals/scan.json, poc_cloud.Progress).
 // mine = {id, at}: this device's request and when it was sent (UTC ISO). Real numbers only; no timer guessing.
+function scanPct(scan){
+  var d = scan.done || 0, t = scan.total || 0;
+  if(scan.phase === 'building') return 97;
+  if(scan.phase === 'codes') return Math.round(80 + (t ? 17 * d / t : 0));
+  return t ? Math.max(2, Math.round(80 * d / t)) : 2;
+}
 function scanProgress(scan, mine, nowMs){
   var sent = Date.parse(mine.at), mins = Math.max(0, Math.round((nowMs - sent) / 6e4));
   var took = mins < 1 ? 'just now' : mins + ' min';
   var ours = !!(scan && scan.requests && scan.requests.indexOf(mine.id) >= 0);
   if(!ours){
-    if(mins >= 10) return {state: 'stale', pct: null, took: took,
-      label: 'Not picked up after 10 minutes: the cloud may be busy with another run. This page refreshes when it lands.'};
+    // every cloud scan (scheduled ones too) writes this file about once a minute: another scan that is still
+    // writing means ours is queued behind it, not lost (2026-12-01: the 18:45 scan would have read "not picked up")
+    var busy = !!(scan && scan.state !== 'done' && scan.state !== 'failed' && nowMs - Date.parse(scan.updated_at) < 5 * 6e4);
+    if(busy) return {state: 'queued', pct: null, took: took,
+      label: 'Queued behind a scan that is already running (' + scanPct(scan) + '% done). Yours starts when it finishes'};
+    // the 10 minutes count from when the cloud was last free: when this was sent, or when that other scan finished
+    var free = Math.max(sent, scan && scan.finished_at ? Date.parse(scan.finished_at) : 0);
+    if(nowMs - free >= 10 * 6e4) return {state: 'stale', pct: null, took: took,
+      label: 'Not picked up 10 minutes after the cloud was free. This page refreshes if it lands; if not, send it again later.'};
     return {state: 'sent', pct: null, took: took, label: 'Sent. Waiting for the cloud to pick it up (usually under a minute)'};
   }
   var d = scan.done || 0, t = scan.total || 0;
   if(scan.state === 'done') return {state: 'done', pct: 100, took: took, label: 'Done. Refreshing the page'};
   if(scan.state === 'failed') return {state: 'failed', pct: 100, took: took, label: 'The scan failed; the page keeps the last good prices'};
-  if(scan.phase === 'building') return {state: 'running', pct: 97, took: took, label: 'Building the page'};
-  if(scan.phase === 'codes') return {state: 'running', pct: Math.round(80 + (t ? 17 * d / t : 0)), took: took,
+  if(scan.phase === 'building') return {state: 'running', pct: scanPct(scan), took: took, label: 'Building the page'};
+  if(scan.phase === 'codes') return {state: 'running', pct: scanPct(scan), took: took,
     label: t ? 'Checking discount codes: ' + d + ' of ' + t + ' shops' : 'Prices read. Checking discount codes'};
-  return {state: 'running', pct: t ? Math.max(2, Math.round(80 * d / t)) : 2, took: took,
+  return {state: 'running', pct: scanPct(scan), took: took,
     label: t ? 'Reading shops: ' + d + ' of ' + t + ' pages' : 'Picked up. Starting to read the shops'};
 }
 // the bar: a bordered track, a fill, the percentage in words and a glyph, so it never rests on colour
