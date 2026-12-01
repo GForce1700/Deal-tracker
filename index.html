@@ -722,7 +722,9 @@ function navItem(g){
 }
 function chrome(){
   const f = M.fetched_at;
-  document.getElementById('fresh').innerHTML = f ? `<span class="g">●</span> updated ${esc(dNice(f.slice(0, 10)))} ${esc(f.slice(11, 16))} · day ${K.history_days}` : '◇ no fetch yet';
+  // George, 2026-12-01: "make sure there is a note saying 'last updated' at the top so i can see if the data is dated"
+  document.getElementById('fresh').innerHTML = f ? `<span class="g">●</span> Last updated ${esc(dNice(f.slice(0, 10)))} ${esc(f.slice(11, 16))}`
+    + ` <b>· ${esc(ago(f))}</b> · day ${K.history_days}` : '◇ no fetch yet';
   document.getElementById('bf').innerHTML = `◆ Black Friday ${esc(dShort(M.bf_date))}`;
   const cats = [...new Set(G.map(g => g.category))];
   document.querySelector('.sidenav').innerHTML = navItem(null)
@@ -730,6 +732,11 @@ function chrome(){
   document.querySelector('main').innerHTML = TABS.map(t => `<section class="pane" data-pane="${esc(t)}"></section>`).join('');
   if(DATA.meta.live_stale && DATA.stale_preview){ document.body.classList.add('stale');
     document.getElementById('stale-text').textContent = DATA.stale_preview.reason + '. Prices below are from the last fetch.'; }
+}
+// how long ago a London wall-clock time was, read on the viewer's own clock (a naive ISO parses as local time)
+function ago(iso){
+  const m = Math.round((Date.now() - Date.parse(iso)) / 6e4);
+  return !isFinite(m) ? '' : m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`;
 }
 function keepInView(){   // scroll the sidebar (not the page) so the current item is visible
   const s = document.querySelector('.side'), a = document.querySelector('.sidenav [aria-current]');
