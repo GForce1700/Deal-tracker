@@ -899,6 +899,17 @@ var store = function(k, v){ try{ if(v == null) localStorage.removeItem(k); else 
 var read = function(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } };
 var LOCAL = new URLSearchParams(location.search).has('local');
 var STATUS = null, REMOTE = [], DATA = null;
+// QR pairing (George, 2026-12-01: "I keep mistyping this token on my phone and don't want to message it to myself").
+// poc_laptop.py pair shows a QR of <app>#pair=<token> on the laptop's screen. The part after # never leaves the
+// browser (it isn't sent to GitHub Pages, nor seen by the service worker); it is saved like a pasted token and wiped
+// from the address bar and this history entry before anything else runs.
+(function(){
+  var m = /^#pair=(github_pat_[A-Za-z0-9_]{20,255}|ghp_[A-Za-z0-9]{20,255})$/.exec(location.hash);
+  if(!m) return;
+  store(KEY, m[1]);
+  if(!read(RKEY) && CFG.repo) store(RKEY, CFG.repo);
+  try{ history.replaceState(null, '', location.pathname + location.search); }catch(e){ location.hash = ''; }
+})();
 function ask(msg){ $('gate').hidden = false; $('gate-msg').textContent = msg || '';
   $('gate-repo').value = read(RKEY) || CFG.repo || ''; $('gate-token').focus(); }
 function hdr(tok){ return {Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github.raw+json', 'X-GitHub-Api-Version': '2022-11-28'}; }
