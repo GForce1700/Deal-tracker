@@ -392,7 +392,8 @@ a{color:var(--accent)}
 .poc-strip b{color:var(--ink)}.poc-strip.bad{border:2px solid var(--st-bad);color:var(--ink)}
 .flag.stale{border-style:dashed;color:var(--ink2);font-weight:600}
 tr.stale td{color:var(--ink3);font-style:italic}
-#poc-act{font:inherit;font-weight:800;padding:7px 14px;border-radius:10px;border:2px solid var(--accent);background:rgba(var(--acc),.15);color:var(--ink);cursor:pointer}
+#poc-act,#poc-scan{font:inherit;font-weight:800;padding:7px 14px;border-radius:10px;border:2px solid var(--accent);background:rgba(var(--acc),.15);color:var(--ink);cursor:pointer}
+.review button[disabled]{opacity:.45;cursor:not-allowed}
 .sheet{position:fixed;inset:0;z-index:60;display:grid;place-items:end center;background:rgba(4,7,16,.7)}
 .sheet[hidden]{display:none}
 .sheet .card{width:min(620px,100vw);max-height:92vh;overflow-y:auto;border-radius:16px 16px 0 0;padding:18px 18px 28px;display:grid;gap:12px}
@@ -429,7 +430,7 @@ body.sheet-open{overflow:hidden}
 <header class="top">
   <div class="brand"><span class="logo">◈</span><div><b>Deal tracker · trial</b><small>buy-now verdicts against our own price history</small></div></div>
   <span class="sp"></span>
-  <div class="pills"><div id="fresh" class="fresh"></div><div id="bf" class="fresh"></div><button type="button" id="poc-act">⚡ Actions</button></div>
+  <div class="pills"><div id="fresh" class="fresh"></div><div id="bf" class="fresh"></div><button type="button" id="poc-scan">↻ Scan now</button><button type="button" id="poc-act">⚡ Actions</button></div>
 </header>
 <div id="poc-strip" class="poc-strip"></div>
 <button class="side-toggle" type="button" aria-controls="side" aria-expanded="false"></button>
@@ -843,7 +844,9 @@ function navItem(g){
 }
 function chrome(){
   const f = M.fetched_at;
-  document.getElementById('fresh').innerHTML = f ? `<span class="g">●</span> updated ${esc(dNice(f.slice(0, 10)))} ${esc(f.slice(11, 16))} · day ${K.history_days}` : '◇ no fetch yet';
+  // George, 2026-12-01: "make sure there is a note saying 'last updated' at the top so i can see if the data is dated"
+  document.getElementById('fresh').innerHTML = f ? `<span class="g">●</span> Last updated ${esc(dNice(f.slice(0, 10)))} ${esc(f.slice(11, 16))}`
+    + ` <b>· ${esc(ago(f))}</b> · day ${K.history_days}` : '◇ no fetch yet';
   document.getElementById('bf').innerHTML = `◆ Black Friday ${esc(dShort(M.bf_date))}`;
   if(window.pocChrome) window.pocChrome(DATA);
   const cats = [...new Set(G.map(g => g.category))];
@@ -852,6 +855,11 @@ function chrome(){
   document.querySelector('main').innerHTML = TABS.map(t => `<section class="pane" data-pane="${esc(t)}"></section>`).join('');
   if(DATA.meta.live_stale && DATA.stale_preview){ document.body.classList.add('stale');
     document.getElementById('stale-text').textContent = DATA.stale_preview.reason + '. Prices below are from the last fetch.'; }
+}
+// how long ago a London wall-clock time was, read on the viewer's own clock (a naive ISO parses as local time)
+function ago(iso){
+  const m = Math.round((Date.now() - Date.parse(iso)) / 6e4);
+  return !isFinite(m) ? '' : m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`;
 }
 function keepInView(){   // scroll the sidebar (not the page) so the current item is visible
   const s = document.querySelector('.side'), a = document.querySelector('.sidenav [aria-current]');
@@ -949,6 +957,7 @@ function boot(){
       if(r[0].schema !== CFG.schema) return ask('This app reads ' + CFG.schema + ' but the data is ' + r[0].schema + '. Close and reopen it to update.');
       store(LAST, JSON.stringify({at: new Date().toISOString(), data: r[0], status: r[1]}));
       start(r[0], r[1], null);
+      watchScan();   // a scan started before the app was closed: keep watching for it
       return flush().then(listInbox).then(function(names){ REMOTE = names; window.pocChrome(DATA); });
     })
     .catch(function(e){
@@ -970,6 +979,8 @@ window.pocChrome = function(data){
   var bits = ['<span class="pf">' + POC.esc(POC.freshLine(poc, m.today)) + '</span>'];
   if(m.offline_at) bits.unshift('<b>◇ OFFLINE</b> showing the copy from ' + POC.esc(POC.when(m.offline_at.slice(0, 19).replace('Z', ''), m.today)));
   if(guard.ok === false) bits.unshift('<b>■ TAMPER GUARD</b> ' + POC.esc(guard.note || ''));
+  var sc = scanState();
+  if(sc) bits.unshift('<b>◇ Scan running</b> since ' + POC.esc(sc.label) + ': this page refreshes itself when it lands');
   var waiting = REMOTE.length + queue().length;
   if(waiting) bits.push('<b>' + waiting + '</b> request' + (waiting === 1 ? '' : 's') + ' waiting');
   $('poc-strip').innerHTML = bits.join(' · ');
@@ -980,7 +991,10 @@ window.pocChrome = function(data){
 var A = {kind: null, req: null};
 var LABELS = function(){ var o = {}; (DATA.groups || []).forEach(function(g){ o[g.id] = g.label; });
   ((DATA.meta.poc || {}).paused || []).forEach(function(g){ o[g.id] = g.label; }); return o; };
-var ACTS = [['bought', '● Bought it'], ['pause', '‖ Pause'], ['resume', '▶ Resume'], ['target', '£ Target'], ['track', '+ Track this'], ['run-now', '↻ Run now']];
+// Run now lives on its own button at the top as "Scan now" (George, 2026-12-01)
+var ACTS = [['bought', '● Bought it'], ['pause', '‖ Pause'], ['resume', '▶ Resume'], ['target', '£ Target'], ['track', '+ Track this']];
+var SCAN = 'deals-poc:scan';
+function scanState(){ try{ return JSON.parse(read(SCAN) || 'null'); }catch(e){ return null; } }
 function opt(v, t, sel){ return '<option value="' + POC.esc(v) + '"' + (sel ? ' selected' : '') + '>' + POC.esc(t) + '</option>'; }
 function groupSelect(list, pick){
   return '<label>Item<select id="a-group">' + opt('', 'choose…', !pick) + list.map(function(g){ return opt(g.id, g.label, g.id === pick); }).join('') + '</select></label>';
@@ -1009,7 +1023,32 @@ function form(kind){
   return h;
 }
 function val(id){ var e = $(id); return e ? e.value : ''; }
+function scanSheet(){
+  var left = (DATA.meta.poc || {}).run_now_left, none = left === 0, s = scanState();
+  var h = '<div class="sh-head"><b>Scan now</b><button type="button" class="ghost" data-a="close">✕ Close</button></div>';
+  if(s) h += '<p class="sent">◇ A scan is already running (started ' + POC.esc(s.label) + '). The page refreshes itself when it lands.</p>';
+  h += '<div class="review"><p>Read every shop the cloud reads, now (about 130 pages). This page refreshes itself when the scan lands, '
+    + 'in about 15 minutes. The Chrome-only shops wait for the laptop\'s next run.</p>'
+    + '<p><b>' + (left == null ? 'Up to 4' : left + ' of 4') + '</b> scans left today.</p>'
+    + '<div class="gate-row"><button type="button" data-a="scan-go"' + (none || s ? ' disabled' : '') + '>↻ Scan now</button>'
+    + '<button type="button" class="ghost" data-a="close">Cancel</button></div></div>';
+  if(A.sent) h += '<p class="sent" role="status">' + A.sent + '</p>';
+  $('poc-sheet-body').innerHTML = h;
+}
+// poll the status file once a minute after a scan; reload when the cloud has published since it started
+function watchScan(){
+  var s = scanState();
+  if(!s || LOCAL) return;
+  if(Date.now() - Date.parse(s.at) > 40 * 6e4){ store(SCAN, null); if(DATA) window.pocChrome(DATA); return; }
+  setTimeout(function(){
+    get(read(RKEY) || CFG.repo, read(KEY), CFG.path + 'status.json').then(function(st){
+      if(st && st.published_at && st.published_at !== s.pub && Date.parse(st.published_at) > Date.parse(s.local)){ store(SCAN, null); location.reload(); }
+      else watchScan();
+    }, watchScan);
+  }, 60000);
+}
 function sheet(){
+  if(A.kind === 'scan') return scanSheet();
   var h = '<div class="sh-head"><b>Actions</b><button type="button" class="ghost" data-a="close">✕ Close</button></div>';
   h += '<div class="acts">' + ACTS.map(function(a){ return '<button type="button" data-k="' + a[0] + '" aria-pressed="' + (A.kind === a[0]) + '">' + a[1] + '</button>'; }).join('') + '</div>';
   if(A.kind && !A.req) h += '<div class="aform">' + form(A.kind) + '<p id="a-err" class="gate-msg" role="alert"></p>'
@@ -1034,9 +1073,25 @@ function recent(){
 }
 function rnd(){ var a = new Uint8Array(4); crypto.getRandomValues(a); return Array.prototype.map.call(a, function(x){ return 'abcdefghijkmnpqrstuvwxyz23456789'[x % 32]; }).join(''); }
 document.addEventListener('click', function(ev){
-  var t = ev.target.closest('[data-k],[data-a],#poc-act');
+  var t = ev.target.closest('[data-k],[data-a],#poc-act,#poc-scan');
   if(!t) return;
   if(t.id === 'poc-act'){ A = {kind: null, req: null}; $('poc-sheet').hidden = false; document.body.classList.add('sheet-open'); return sheet(); }
+  if(t.id === 'poc-scan'){ A = {kind: 'scan', req: null}; $('poc-sheet').hidden = false; document.body.classList.add('sheet-open'); return sheet(); }
+  if(t.dataset.a === 'scan-go'){
+    var req = POC.buildRequest('run-now', {}, new Date(), rnd(), /Android|iPhone/.test(navigator.userAgent) ? 'phone' : 'desktop');
+    var now = new Date(), hhmm = ('0' + now.getHours()).slice(-2) + ':' + ('0' + now.getMinutes()).slice(-2);
+    put(req).then(function(ok){
+      if(!ok){ A.sent = '✗ GitHub refused it; no scan started.'; return; }
+      var pad = function(n){ return ('0' + n).slice(-2); };
+      var local = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate()) + 'T' + pad(now.getHours()) + ':' + pad(now.getMinutes()) + ':' + pad(now.getSeconds());
+      store(SCAN, JSON.stringify({at: now.toISOString(), local: local, label: hhmm, pub: (STATUS || {}).published_at || ''}));
+      REMOTE.push(req.name);
+      A.sent = '✓ Scan started at ' + hhmm + '. This page refreshes itself when it lands (about 15 minutes); you can close the app meanwhile.';
+      watchScan();
+    }, function(e){ A.sent = e.message === 'token' ? '✗ GitHub refused the token. No scan started.' : '◇ Offline: no scan started. Try again when you are back online.'; })
+    .then(function(){ sheet(); window.pocChrome(DATA); });
+    return;
+  }
   if(t.dataset.k){ A = {kind: t.dataset.k, req: null, group: A.group}; return sheet(); }
   var a = t.dataset.a;
   if(a === 'close'){ $('poc-sheet').hidden = true; document.body.classList.remove('sheet-open'); return; }
