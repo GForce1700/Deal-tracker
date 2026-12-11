@@ -1,10 +1,11 @@
-// The trial app's service worker: the page works offline with the last data it saw.
+// The app's service worker: the page works offline with the last data it saw.
 // Network first for the page and the two data files (so a new build or new prices always win when online),
 // the cached copy when offline; the chart library from the CDN is cached once.
-const V = 'deals-poc-66876f424b';
+// The website (root) and the trial copy (poc/) share one origin, so each clears only its OWN old caches (deals-poc-).
+const PRE = 'deals-poc-', V = PRE + '66876f424b';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
-self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k))))
+self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith(PRE) && k !== V).map(k => caches.delete(k))))
   .then(() => self.clients.claim())); });
 const DATA = /\/contents\/poc\/dashboard-app\/deals\/(data|status)\.json$/;
 function netFirst(req, key){
