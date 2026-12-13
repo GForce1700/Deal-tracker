@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Deal tracker</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b1020">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.6.0/dist/echarts.min.js"></script>
@@ -382,22 +387,66 @@ a{color:var(--accent)}
 .gate-msg{min-height:1.2em;margin:0;color:var(--st-bad);font-weight:600}.gate-row{display:flex;gap:10px}
 .gate button{font:inherit;font-weight:750;padding:9px 16px;border-radius:10px;border:1px solid var(--accent);background:rgba(var(--acc),.18);color:var(--ink);cursor:pointer}
 .gate button.ghost{border-color:var(--card-b);background:none}
+
+.poc-strip{margin:-4px 0 14px;padding:8px 12px;border:1px dashed var(--ink3);border-radius:10px;font-size:13px;color:var(--ink2)}
+.poc-strip b{color:var(--ink)}.poc-strip.bad{border:2px solid var(--st-bad);color:var(--ink)}
+.flag.stale{border-style:dashed;color:var(--ink2);font-weight:600}
+tr.stale td{color:var(--ink3);font-style:italic}
+#poc-act,#poc-scan{font:inherit;font-weight:800;padding:7px 14px;border-radius:10px;border:2px solid var(--accent);background:rgba(var(--acc),.15);color:var(--ink);cursor:pointer}
+.review button[disabled]{opacity:.45;cursor:not-allowed}
+/* the popup sits in the middle of what the phone actually shows (George, 2026-12-01: it opened below the page);
+   100dvh is the visible height, without the browser's own bars; 100vh is the fallback for older browsers */
+.sheet{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:16px;background:rgba(4,7,16,.7)}
+.sheet[hidden]{display:none}
+.sheet .card{width:min(620px,100%);max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);overflow-y:auto;margin:0;
+  border-radius:16px;padding:18px 18px 22px;display:grid;gap:12px}
+/* Scan now's bar: track + fill + percentage + words (never colour alone); stripes move while the percentage is unknown */
+.poc-progress{margin:-4px 0 14px;padding:10px 12px;border:2px solid var(--accent);border-radius:12px}
+.poc-progress[hidden]{display:none}
+.prog-h{display:block;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink3);margin-bottom:6px}
+.prog{height:14px;border:2px solid var(--ink2);border-radius:999px;overflow:hidden;background:rgba(255,255,255,.04)}
+.prog i{display:block;height:100%;background:var(--accent);transition:width .6s ease}
+.prog.busy i{background:repeating-linear-gradient(45deg,var(--accent) 0 8px,transparent 8px 16px);background-size:22.6px 22.6px;
+  animation:prog-busy 1s linear infinite}
+@keyframes prog-busy{to{background-position:22.6px 0}}
+@media (prefers-reduced-motion: reduce){.prog.busy i{animation:none}.prog i{transition:none}}
+.prog-t{margin:6px 0 0;font-size:13px;line-height:1.45}
+body.sheet-open{overflow:hidden}
+.sh-head{display:flex;align-items:center;justify-content:space-between;font-size:18px}
+.acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.acts button,.aform button,.review button,.sh-head button{font:inherit;font-weight:700;padding:10px 8px;border-radius:10px;border:1px solid var(--card-b);
+  background:rgba(255,255,255,.03);color:var(--ink);cursor:pointer}
+/* chosen = thick border + bold + inset ring, never hue alone (George is colour-deficient) */
+.acts button[aria-pressed=true]{border:3px solid var(--accent);font-weight:900;box-shadow:inset 0 0 0 1px var(--accent)}
+.aform,.review{display:grid;gap:10px}
+.aform label{display:grid;gap:5px;font-size:12.5px;font-weight:700;color:var(--ink2)}
+.aform input,.aform select{font:inherit;font-size:15px;padding:10px 12px;border-radius:10px;border:1px solid var(--card-b);background:rgba(255,255,255,.04);color:var(--ink)}
+.aform>button,.review button[data-a=confirm]{border:2px solid var(--accent);background:rgba(var(--acc),.18)}
+.review p{font-size:15px;line-height:1.5;margin:0;padding:10px 12px;border:2px dotted var(--ink2);border-radius:10px}
+.sent{font-weight:700;margin:0}
+.sheet h4{margin:8px 0 4px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink3)}
+.sheet ul{list-style:none;padding:0;margin:0;display:grid;gap:4px;font-size:13px}.sheet li small{display:block;color:var(--ink3)}
+.ghost{background:none!important}
+@media (max-width:760px){.acts{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </head>
 <body>
 <div id="gate" class="gate" hidden><form id="gate-form" class="card"><h3>Deal tracker</h3>
-<p class="muted">This page holds no data. It reads your private data repo with a fine-grained <b>read-only</b> GitHub token, kept only in this browser.</p>
+<p class="muted">This app holds no data. It reads your private data repo, and sends your requests to it, with a fine-grained GitHub token (<b>Contents: read and write on Deal-data only</b>), kept only on this device.</p>
 <label>Data repo (owner/name)<input id="gate-repo" autocomplete="off" spellcheck="false" required></label>
-<label>Read-only token<input id="gate-token" type="password" autocomplete="off" spellcheck="false" required></label>
+<label>Device token<input id="gate-token" type="password" autocomplete="off" spellcheck="false" required></label>
 <p id="gate-msg" class="gate-msg" role="alert"></p>
 <div class="gate-row"><button type="submit">Open the tracker</button><button type="button" id="gate-forget" class="ghost">Forget token</button></div></form></div>
+<div id="poc-sheet" class="sheet" hidden role="dialog" aria-modal="true" aria-label="Actions"><div class="card" id="poc-sheet-body"></div></div>
 <div class="stale-banner" role="alert"><b>■ STALE</b> <span id="stale-text"></span></div>
 <div class="wrap">
 <header class="top">
   <div class="brand"><span class="logo">◈</span><div><b>Deal tracker</b><small>buy-now verdicts against our own price history</small></div></div>
   <span class="sp"></span>
-  <div class="pills"><div id="fresh" class="fresh"></div><div id="bf" class="fresh"></div></div>
+  <div class="pills"><div id="fresh" class="fresh"></div><div id="bf" class="fresh"></div><button type="button" id="poc-scan">↻ Scan now</button><button type="button" id="poc-act">⚡ Actions</button></div>
 </header>
+<div id="poc-strip" class="poc-strip"></div>
+<div id="poc-progress" class="poc-progress" hidden role="status" aria-live="polite"></div>
 <button class="side-toggle" type="button" aria-controls="side" aria-expanded="false"></button>
 <div class="layout">
 <aside class="side" id="side"><button class="side-close" type="button">✕ Close</button><nav class="sidenav" aria-label="Items"></nav></aside>
@@ -406,6 +455,133 @@ a{color:var(--accent)}
 <div class="side-scrim"></div>
 </div>
 <script id="deals-data" type="application/json"></script>
+<script>
+var POC = (function(){
+'use strict';
+var KINDS = ['bought', 'pause', 'resume', 'target', 'track', 'run-now'];
+var DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function pad(n){ n = String(n); return n.length < 2 ? '0' + n : n; }
+function esc(s){
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+    return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; });
+}
+// '2026-11-30T07:04:12' → 'Mon 30 07:04', or 'today 07:04'
+function when(iso, today){
+  if(!iso) return '–';
+  var d = String(iso).slice(0, 10), t = String(iso).slice(11, 16);
+  var D = new Date(d + 'T12:00:00Z');
+  if(isNaN(D.getTime())) return String(iso);
+  return (today && d === today ? 'today' : DAYS[D.getUTCDay()] + ' ' + D.getUTCDate()) + (t ? ' ' + t : '');
+}
+function dayLabel(d){ var D = new Date(d + 'T12:00:00Z'); return D.getUTCDate() + ' ' + MON[D.getUTCMonth()]; }
+function staleTag(o, today){
+  return ' <span class="flag stale">◌ last read ' + esc(when(o.last_read, today)) + (o.stale_why ? ' (' + esc(o.stale_why) + ')' : '')
+    + ' · not counted</span>';
+}
+function scanTag(c, today){ return 'scanned ' + esc(when(c.scanned_at, today)) + (c.scanned_by ? ' by the ' + esc(c.scanned_by) : ''); }
+// the inbox file's name: <UTC yyyymmddThhmmssZ>-<kind>-<4 random>, what poc_store.check_request accepts
+function reqId(kind, now, rnd){
+  return now.getUTCFullYear() + pad(now.getUTCMonth() + 1) + pad(now.getUTCDate()) + 'T' + pad(now.getUTCHours())
+    + pad(now.getUTCMinutes()) + pad(now.getUTCSeconds()) + 'Z-' + kind + '-' + rnd;
+}
+function money(s){ var m = String(s == null ? '' : s).replace(/[£,\s]/g, ''); return /^[0-9]+(\.[0-9]{1,2})?$/.test(m) ? Number(m) : null; }
+// f: the form's values. Throws Error(message) on anything the cloud would refuse.
+function buildRequest(kind, f, now, rnd, from){
+  if(KINDS.indexOf(kind) < 0) throw new Error('unknown action');
+  var b = {kind: kind, at: now.toISOString().slice(0, 19) + 'Z', from: String(from || '').slice(0, 24)};   // UTC, marked
+  if(kind === 'bought' || kind === 'pause' || kind === 'resume' || kind === 'target'){
+    if(!f.group) throw new Error('pick an item');
+    b.group = f.group;
+  }
+  if(kind === 'bought'){
+    var p = money(f.price);
+    if(p == null || p <= 0) throw new Error('the price you paid, in pounds');
+    if(!String(f.retailer || '').trim()) throw new Error('the shop you bought it from');
+    b.price = p.toFixed(2); b.retailer = String(f.retailer).trim().slice(0, 60);
+    b.date = f.date || now.toISOString().slice(0, 10);
+    if(f.product) b.product = f.product;
+  }
+  if(kind === 'target'){
+    var v = String(f.value || '').trim();
+    if(/^(none|clear|-)$/i.test(v)) b.value = 'none';
+    else { var t = money(v); if(t == null || t <= 0) throw new Error('a target in pounds, or "none" to clear it'); b.value = t.toFixed(2); }
+  }
+  if(kind === 'track'){
+    var text = String(f.text || '').replace(/\s+/g, ' ').trim().slice(0, 400), url = String(f.url || '').trim();
+    if(url && !/^https?:\/\/[^\s<>"']+$/.test(url)) throw new Error('the link must start with http:// or https://');
+    if(!text && !url) throw new Error('describe the item or paste a link');
+    b.text = text; b.url = url.slice(0, 500);
+  }
+  var id = reqId(kind, now, rnd);
+  b.id = id;
+  return {name: id + '.json', path: 'poc/inbox/' + id + '.json', body: b};
+}
+// one line a person reads before confirming
+function describe(req, labels){
+  var b = req.body, g = labels && labels[b.group] ? '‘' + labels[b.group] + '’' : b.group;
+  if(b.kind === 'bought') return 'Mark ' + g + ' as BOUGHT: £' + b.price + ' at ' + b.retailer + ' on ' + dayLabel(b.date)
+    + '. The item stops being tracked (its history is kept).';
+  if(b.kind === 'pause') return 'PAUSE ' + g + ': no more price checks until you resume it.';
+  if(b.kind === 'resume') return 'RESUME ' + g + ': price checks start again from the next run.';
+  if(b.kind === 'target') return b.value === 'none' ? 'Clear the target on ' + g + '.' : 'Set a £' + b.value + ' target on ' + g + '.';
+  if(b.kind === 'track') return 'Ask to TRACK: ' + (b.text || '') + (b.url ? ' ' + b.url : '') + '. Claude raises it with you in /deals; nothing is added automatically.';
+  return 'RUN NOW: a cloud price check starts within a few minutes.';
+}
+// the freshness strip: 'cloud 06:15 · laptop top-up 07:04 · next cloud 12:45'
+function freshLine(poc, today){
+  if(!poc) return '';
+  var parts = [];
+  parts.push(poc.cloud_at ? 'cloud ' + when(poc.cloud_at, today) : 'cloud: no run yet');
+  parts.push(poc.laptop_at ? 'laptop top-up ' + when(poc.laptop_at, today) : 'laptop: no top-up yet');
+  if(poc.next_cloud) parts.push('next cloud ' + when(poc.next_cloud, today));
+  return parts.join(' · ');
+}
+// Scan now's bar from the cloud's own progress file (poc/.tmp/deals/scan.json, poc_cloud.Progress).
+// mine = {id, at}: this device's request and when it was sent (UTC ISO). Real numbers only; no timer guessing.
+function scanPct(scan){
+  var d = scan.done || 0, t = scan.total || 0;
+  if(scan.phase === 'building') return 97;
+  if(scan.phase === 'codes') return Math.round(80 + (t ? 17 * d / t : 0));
+  return t ? Math.max(2, Math.round(80 * d / t)) : 2;
+}
+function scanProgress(scan, mine, nowMs){
+  var sent = Date.parse(mine.at), mins = Math.max(0, Math.round((nowMs - sent) / 6e4));
+  var took = mins < 1 ? 'just now' : mins + ' min';
+  var ours = !!(scan && scan.requests && scan.requests.indexOf(mine.id) >= 0);
+  if(!ours){
+    // every cloud scan (scheduled ones too) writes this file about once a minute: another scan that is still
+    // writing means ours is queued behind it, not lost (2026-12-01: the 18:45 scan would have read "not picked up")
+    var busy = !!(scan && scan.state !== 'done' && scan.state !== 'failed' && nowMs - Date.parse(scan.updated_at) < 5 * 6e4);
+    if(busy) return {state: 'queued', pct: null, took: took,
+      label: 'Queued behind a scan that is already running (' + scanPct(scan) + '% done). Yours starts when it finishes'};
+    // the 10 minutes count from when the cloud was last free: when this was sent, or when that other scan finished
+    var free = Math.max(sent, scan && scan.finished_at ? Date.parse(scan.finished_at) : 0);
+    if(nowMs - free >= 10 * 6e4) return {state: 'stale', pct: null, took: took,
+      label: 'Not picked up 10 minutes after the cloud was free. This page refreshes if it lands; if not, send it again later.'};
+    return {state: 'sent', pct: null, took: took, label: 'Sent. Waiting for the cloud to pick it up (usually under a minute)'};
+  }
+  var d = scan.done || 0, t = scan.total || 0;
+  if(scan.state === 'done') return {state: 'done', pct: 100, took: took, label: 'Done. Refreshing the page'};
+  if(scan.state === 'failed') return {state: 'failed', pct: 100, took: took, label: 'The scan failed; the page keeps the last good prices'};
+  if(scan.phase === 'building') return {state: 'running', pct: scanPct(scan), took: took, label: 'Building the page'};
+  if(scan.phase === 'codes') return {state: 'running', pct: scanPct(scan), took: took,
+    label: t ? 'Checking discount codes: ' + d + ' of ' + t + ' shops' : 'Prices read. Checking discount codes'};
+  return {state: 'running', pct: scanPct(scan), took: took,
+    label: t ? 'Reading shops: ' + d + ' of ' + t + ' pages' : 'Picked up. Starting to read the shops'};
+}
+// the bar: a bordered track, a fill, the percentage in words and a glyph, so it never rests on colour
+function scanBar(p){
+  var g = p.state === 'done' ? '●' : p.state === 'failed' || p.state === 'stale' ? '■' : '◆';
+  return '<div class="prog' + (p.pct == null ? ' busy' : '') + '" role="progressbar" aria-valuemin="0" aria-valuemax="100"'
+    + (p.pct == null ? '' : ' aria-valuenow="' + p.pct + '"') + '><i style="width:' + (p.pct == null ? 100 : p.pct) + '%"></i></div>'
+    + '<p class="prog-t"><b>' + g + ' ' + (p.pct == null ? '' : p.pct + '% · ') + esc(p.label) + '</b> · ' + esc(p.took) + '</p>';
+}
+return {KINDS: KINDS, esc: esc, when: when, staleTag: staleTag, scanTag: scanTag, reqId: reqId, money: money,
+        buildRequest: buildRequest, describe: describe, freshLine: freshLine, dayLabel: dayLabel,
+        scanProgress: scanProgress, scanBar: scanBar};
+})();
+</script>
 <script>window.__deals = function(){
 (function(){
 'use strict';
@@ -573,7 +749,7 @@ function topCode(c){
   return `<span class="code">${esc(c.code)}</span> <b>${esc(c.label)}</b><small>at ${esc(c.retailer)} (${money(c.total)})`
     + `${c.fit === 'check' ? ' · ◇ check it covers this item' : c.scope === 'sitewide' ? ' · site-wide' : ''}`
     + `${c.min_spend != null ? ' · min spend ' + money(c.min_spend) : ''}${c.new_customers ? ' · new customers' : ''}`
-    + `${c.expires ? ' · ends ' + esc(dShort(c.expires)) : ''}${codeProof(c)}</small>`;
+    + `${c.expires ? ' · ends ' + esc(dShort(c.expires)) : ''}${codeProof(c)}${c.scanned_at ? ' · ' + POC.scanTag(c, M.today) : ''}</small>`;
 }
 // how sure we are the code works today (codes.evidence), in words, never colour
 function codeProof(c){
@@ -624,6 +800,7 @@ function codeTerms(c){
   (c.flags || []).forEach(f => t.push(esc(f)));
   if(c.expires) t.push('ends ' + esc(dShort(c.expires)));
   t.push(c.source === 'vouchercodes' ? 'VoucherCodes' + (c.verified ? ' (verified)' : '') : "shop's own banner");
+  if(c.scanned_at) t.push(POC.scanTag(c, M.today));
   return t.filter(Boolean).join(' · ');
 }
 function codeCell(o){
@@ -646,7 +823,7 @@ function offerRow(o){
     + (o.source === 'direct' ? ' <span class="flag own">own page</span>'
     : o.source === 'idealo' || o.source === 'trolley' ? ` <span class="flag feed">via ${o.source === 'idealo' ? 'idealo' : 'Trolley'}</span>` : '');
   // phone: Retailer (the link) · Total (+ delivery, claim and code under it) · stock glyph
-  return `<tr class="${o.trusted || o.promoted ? '' : 'untr'}"><td>${name}${src}</td>`
+  return `<tr class="${o.stale ? 'stale' : o.trusted || o.promoted ? '' : 'untr'}"><td>${name}${src}${o.stale ? POC.staleTag(o, M.today) : ''}</td>`
     + `<td class="n hide-sm">${money(o.price)}</td><td class="n hide-sm">${dl}</td>`
     + `<td class="n"><b>${money(o.total)}</b><small class="show-sm">${o.delivery == null ? 'delivery ?' : o.delivery === 0 ? 'free delivery' : 'incl. ' + money(o.delivery) + ' delivery'}</small>${claim(o)}`
     + (o.trusted && o.code ? `<small class="show-sm">code <span class="code">${esc(o.code.code)}</span> ${esc(o.code.label)}</small>` : '') + '</td>'
@@ -704,7 +881,7 @@ function groupPane(g){
   h += card('Best price per day', slot(el => Chart.mount(el, histOpt(g)), 'h-320'),
     {aside: 'cheapest trusted, in-stock total each day · one line per product'});
   g.products.forEach(p => { h += card(esc(p.label) + (p.role === 'fallback' ? ' <span class="tag">fallback</span>' : ''), offersTable(p),
-    {aside: `${p.offers.filter(o => o.trusted).length} established · ${p.offers.filter(o => o.promoted).length ? p.offers.filter(o => o.promoted).length + ' not trusted · ' : ''}${p.offers.filter(o => !o.trusted && !o.promoted).length} other`}); });
+    {aside: `${p.offers.filter(o => o.trusted && !o.stale).length} established · ${p.offers.filter(o => o.promoted).length ? p.offers.filter(o => o.promoted).length + ' not trusted · ' : ''}${p.offers.filter(o => !o.trusted && !o.promoted).length} other`}); });
   return h;
 }
 
@@ -726,6 +903,7 @@ function chrome(){
   document.getElementById('fresh').innerHTML = f ? `<span class="g">●</span> Last updated ${esc(dNice(f.slice(0, 10)))} ${esc(f.slice(11, 16))}`
     + ` <b>· ${esc(ago(f))}</b> · day ${K.history_days}` : '◇ no fetch yet';
   document.getElementById('bf').innerHTML = `◆ Black Friday ${esc(dShort(M.bf_date))}`;
+  if(window.pocChrome) window.pocChrome(DATA);
   const cats = [...new Set(G.map(g => g.category))];
   document.querySelector('.sidenav').innerHTML = navItem(null)
     + cats.map(c => `<h4>${esc(catName(c))}</h4>` + G.filter(g => g.category === c).map(navItem).join('')).join('');
@@ -770,52 +948,258 @@ chrome(); render();
 <script>
 (function(){
 'use strict';
-const CFG = {"repo": "GForce1700/Deal-data", "schema": "deals/0.1"}, KEY = 'deals:token', RKEY = 'deals:repo';
-const $ = id => document.getElementById(id);
-const store = (k, v) => { try{ v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); }catch(e){} };
-const read = k => { try{ return localStorage.getItem(k); }catch(e){ return null; } };
+var CFG = {"repo": "GForce1700/Deal-data", "schema": "deals/0.1", "path": "poc/dashboard-app/deals/", "inbox": "poc/inbox/"}, KEY = 'deals-poc:token', RKEY = 'deals-poc:repo', LAST = 'deals-poc:last', QUEUE = 'deals-poc:queue';
+var $ = function(id){ return document.getElementById(id); };
+var store = function(k, v){ try{ if(v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); }catch(e){} };
+var read = function(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } };
+var LOCAL = new URLSearchParams(location.search).has('local');
+var STATUS = null, REMOTE = [], DATA = null;
+// QR pairing (George, 2026-12-01: "I keep mistyping this token on my phone and don't want to message it to myself").
+// poc_laptop.py pair shows a QR of <app>#pair=<token> on the laptop's screen. The part after # never leaves the
+// browser (it isn't sent to GitHub Pages, nor seen by the service worker); it is saved like a pasted token and wiped
+// from the address bar and this history entry before anything else runs.
+(function(){
+  var m = /^#pair=(github_pat_[A-Za-z0-9_]{20,255}|ghp_[A-Za-z0-9]{20,255})$/.exec(location.hash);
+  if(!m) return;
+  store(KEY, m[1]);
+  if(!read(RKEY) && CFG.repo) store(RKEY, CFG.repo);
+  try{ history.replaceState(null, '', location.pathname + location.search); }catch(e){ location.hash = ''; }
+})();
 function ask(msg){ $('gate').hidden = false; $('gate-msg').textContent = msg || '';
   $('gate-repo').value = read(RKEY) || CFG.repo || ''; $('gate-token').focus(); }
-// ?local reads ./data.json + ./status.json beside the page (publish_dashboard.py --stage, then a
-// local http server): the whole loader, gate and stale path test without GitHub or a token.
-const LOCAL = new URLSearchParams(location.search).has('local');
-async function get(repo, tok, path){
-  const r = LOCAL ? await fetch('./' + path, {cache:'no-store'}) : await fetch(`https://api.github.com/repos/${repo}/contents/${path}`, {cache:'no-store',
-    headers:{Authorization:'Bearer ' + tok, Accept:'application/vnd.github.raw+json', 'X-GitHub-Api-Version':'2022-11-28'}});
-  if(!r.ok) throw new Error(String(r.status));
-  return r.json();
+function hdr(tok){ return {Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github.raw+json', 'X-GitHub-Api-Version': '2022-11-28'}; }
+function get(repo, tok, path){
+  var u = LOCAL ? './' + path.split('/').pop() : 'https://api.github.com/repos/' + repo + '/contents/' + path;
+  return fetch(u, {cache: 'no-store', headers: LOCAL ? {} : hdr(tok)}).then(function(r){
+    if(!r.ok) throw new Error(String(r.status)); return r.json(); });
 }
-const fill = (o, kw) => JSON.parse(JSON.stringify(o).replace(/\{(\w+)\}/g, (m, k) => k in kw ? kw[k] : m));
+function b64(str){ var bytes = new TextEncoder().encode(str), bin = ''; bytes.forEach(function(b){ bin += String.fromCharCode(b); }); return btoa(bin); }
+function put(req){
+  var repo = read(RKEY) || CFG.repo, tok = read(KEY);
+  if(LOCAL) return Promise.resolve(true);
+  return fetch('https://api.github.com/repos/' + repo + '/contents/' + req.path, {method: 'PUT',
+    headers: {Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json'},
+    body: JSON.stringify({message: 'app: ' + req.body.kind + (req.body.group ? ' ' + req.body.group : ''), content: b64(JSON.stringify(req.body, null, 1)), branch: 'main'})
+  }).then(function(r){ if(r.status === 401 || r.status === 403) throw new Error('token'); return r.ok || r.status === 422; });
+}
+function queue(){ try{ return JSON.parse(read(QUEUE) || '[]'); }catch(e){ return []; } }
+function flush(){
+  var q = queue(); if(!q.length) return Promise.resolve(0);
+  var left = [], sent = 0;
+  return q.reduce(function(p, req){ return p.then(function(){ return put(req).then(function(ok){ if(ok) sent++; else left.push(req); },
+    function(){ left.push(req); }); }); }, Promise.resolve()).then(function(){ store(QUEUE, JSON.stringify(left)); return sent; });
+}
+function listInbox(){
+  if(LOCAL) return Promise.resolve([]);
+  var repo = read(RKEY) || CFG.repo, tok = read(KEY);
+  return fetch('https://api.github.com/repos/' + repo + '/contents/' + CFG.inbox.replace(/\/$/, ''), {cache: 'no-store',
+    headers: {Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github+json'}}).then(function(r){ return r.ok ? r.json() : []; })
+    .then(function(a){ return (Array.isArray(a) ? a : []).filter(function(x){ return x.type === 'file' && /\.json$/.test(x.name); }).map(function(x){ return x.name; }); })
+    .catch(function(){ return []; });
+}
+function today(){ var n = new Date(); return n.getFullYear() + '-' + ('0' + (n.getMonth() + 1)).slice(-2) + '-' + ('0' + n.getDate()).slice(-2); }
 function freshness(d, s){
-  const n = new Date(), z = x => String(x).padStart(2, '0');
-  d.meta.today = `${n.getFullYear()}-${z(n.getMonth() + 1)}-${z(n.getDate())}`;   // the calendar's "today" is the viewer's
+  d.meta.today = today();
   if(!s) return;
-  const age = (n - Date.parse(s.fetched_at)) / 36e5, lim = d.meta.stale_after_h;
+  var age = (Date.now() - Date.parse(s.fetched_at)) / 36e5, lim = d.meta.stale_after_h;
   if(s.held || age > lim){
-    const kw = {hours: Math.round(age), date: s.fetched_label};
-    d.stale_preview = {age_h: Math.round(age), as_of: s.fetched_label, queue: [s.held ? s.held_card : fill(s.stale_card, kw)],
-      reason: s.held ? s.reason : `the last price fetch is ${Math.round(age)} h old (limit ${lim} h)`};
+    d.stale_preview = {reason: s.held ? s.reason : 'the last price fetch is ' + Math.round(age) + ' h old (limit ' + lim + ' h)'};
     d.meta.live_stale = true;
   }
 }
-async function boot(){
-  const repo = read(RKEY) || CFG.repo, tok = read(KEY);
-  if(!LOCAL && (!repo || !tok)) return ask();
-  let data, status;
-  try{ [data, status] = await Promise.all([get(repo, tok, 'data.json'), get(repo, tok, 'status.json').catch(() => null)]); }
-  catch(e){ const c = e.message;
-    return ask(c === '401' || c === '403' ? 'GitHub refused that token (expired, or not scoped to this repo). Paste a fresh read-only token.'
-      : c === '404' ? `Nothing at ${repo}/data.json. Check the repo name, or whether the nightly publish has run yet.`
-      : `Could not reach GitHub (${c}). Offline?`); }
-  if(data.schema !== CFG.schema) return ask(`This page reads ${CFG.schema} but the data is ${data.schema}. If tonight's build just changed it, GitHub Pages can lag a few minutes: hard-refresh (Ctrl+F5). Still wrong after that? Rebuild the shell.`);
+function start(data, status, offline){
+  DATA = data; STATUS = status;
   freshness(data, status);
+  if(offline){ data.meta.offline_at = offline; }
   $('deals-data').textContent = JSON.stringify(data);
   $('gate').hidden = true;
   window.__deals();
 }
-$('gate-form').addEventListener('submit', ev => { ev.preventDefault();
+function boot(){
+  var repo = read(RKEY) || CFG.repo, tok = read(KEY);
+  if(!LOCAL && (!repo || !tok)) return ask();
+  Promise.all([get(repo, tok, CFG.path + 'data.json'), get(repo, tok, CFG.path + 'status.json').catch(function(){ return null; })])
+    .then(function(r){
+      if(r[0].schema !== CFG.schema) return ask('This app reads ' + CFG.schema + ' but the data is ' + r[0].schema + '. Close and reopen it to update.');
+      store(LAST, JSON.stringify({at: new Date().toISOString(), data: r[0], status: r[1]}));
+      start(r[0], r[1], null);
+      watchScan();   // a scan started before the app was closed: keep watching for it
+      return flush().then(listInbox).then(function(names){ REMOTE = names; window.pocChrome(DATA); });
+    })
+    .catch(function(e){
+      var c = e.message, last = null;
+      try{ last = JSON.parse(read(LAST) || 'null'); }catch(x){}
+      if(c !== '401' && c !== '403' && c !== '404' && last) return start(last.data, last.status, last.at);
+      ask(c === '401' || c === '403' ? 'GitHub refused that token (expired, or not scoped to the data repo). Paste a fresh one.'
+        : c === '404' ? 'Nothing at ' + repo + '/' + CFG.path + 'data.json yet. Has the cloud run?' : 'Could not reach GitHub (' + c + '). Offline?');
+    });
+}
+$('gate-form').addEventListener('submit', function(ev){ ev.preventDefault();
   store(RKEY, $('gate-repo').value.trim()); store(KEY, $('gate-token').value.trim()); $('gate-token').value = ''; boot(); });
-$('gate-forget').addEventListener('click', () => { store(KEY, null); ask('Token forgotten on this browser.'); });
+$('gate-forget').addEventListener('click', function(){ store(KEY, null); ask('Token forgotten on this device.'); });
+window.addEventListener('online', function(){ flush().then(function(n){ if(n && DATA) window.pocChrome(DATA); }); });
+
+/* ---------------- the strip ---------------- */
+window.pocChrome = function(data){
+  var m = data.meta, poc = m.poc || {}, s = STATUS || {}, guard = (s.poc || {}).guard || poc.guard || {};
+  var bits = ['<span class="pf">' + POC.esc(POC.freshLine(poc, m.today)) + '</span>'];
+  if(m.offline_at) bits.unshift('<b>◇ OFFLINE</b> showing the copy from ' + POC.esc(POC.when(m.offline_at.slice(0, 19).replace('Z', ''), m.today)));
+  if(guard.ok === false) bits.unshift('<b>■ TAMPER GUARD</b> ' + POC.esc(guard.note || ''));
+  var waiting = REMOTE.length + queue().length;
+  if(waiting) bits.push('<b>' + waiting + '</b> request' + (waiting === 1 ? '' : 's') + ' waiting');
+  $('poc-strip').innerHTML = bits.join(' · ');
+  $('poc-strip').className = 'poc-strip' + (guard.ok === false ? ' bad' : '');
+};
+
+/* ---------------- actions: choose → fill → review → confirm ---------------- */
+var A = {kind: null, req: null};
+var LABELS = function(){ var o = {}; (DATA.groups || []).forEach(function(g){ o[g.id] = g.label; });
+  ((DATA.meta.poc || {}).paused || []).forEach(function(g){ o[g.id] = g.label; }); return o; };
+// Run now lives on its own button at the top as "Scan now" (George, 2026-12-01)
+var ACTS = [['bought', '● Bought it'], ['pause', '‖ Pause'], ['resume', '▶ Resume'], ['target', '£ Target'], ['track', '+ Track this']];
+var SCAN = 'deals-poc:scan';
+function scanState(){ try{ return JSON.parse(read(SCAN) || 'null'); }catch(e){ return null; } }
+function opt(v, t, sel){ return '<option value="' + POC.esc(v) + '"' + (sel ? ' selected' : '') + '>' + POC.esc(t) + '</option>'; }
+function groupSelect(list, pick){
+  return '<label>Item<select id="a-group">' + opt('', 'choose…', !pick) + list.map(function(g){ return opt(g.id, g.label, g.id === pick); }).join('') + '</select></label>';
+}
+function form(kind){
+  var G = DATA.groups || [], paused = (DATA.meta.poc || {}).paused || [], h = '';
+  if(kind === 'bought' || kind === 'pause' || kind === 'target') h += groupSelect(G, A.group);
+  if(kind === 'resume') h += paused.length ? groupSelect(paused, A.group) : '<p class="muted">Nothing is paused.</p>';
+  if(kind === 'bought'){
+    var g = G.filter(function(x){ return x.id === A.group; })[0], b = g && g.verdict.best;
+    var shops = g ? g.products.reduce(function(a, p){ return a.concat(p.offers.filter(function(o){ return o.trusted && !o.stale; }).map(function(o){ return o.retailer; })); }, []) : [];
+    h += g && g.products.length > 1 ? '<label>Which one<select id="a-product">' + g.products.map(function(p){ return opt(p.id, p.label, b && b.product_id === p.id); }).join('') + '</select></label>' : '';
+    h += '<label>Price paid (£)<input id="a-price" inputmode="decimal" value="' + (b ? b.total.toFixed(2) : '') + '"></label>';
+    h += '<label>Shop<input id="a-retailer" list="a-shops" value="' + POC.esc(b ? b.retailer : '') + '"><datalist id="a-shops">'
+      + shops.filter(function(s, i){ return shops.indexOf(s) === i; }).map(function(s){ return opt(s, s); }).join('') + '</datalist></label>';
+    h += '<label>Date<input id="a-date" type="date" value="' + DATA.meta.today + '"></label>';
+  }
+  if(kind === 'target'){
+    var tg = G.filter(function(x){ return x.id === A.group; })[0];
+    h += '<label>Target (£, or none)<input id="a-value" inputmode="decimal" value="' + (tg && tg.verdict.target != null ? tg.verdict.target.toFixed(2) : '') + '"></label>';
+  }
+  if(kind === 'track') h += '<label>What to track<input id="a-text" maxlength="400" placeholder="e.g. a 2TB NVMe SSD, any brand"></label>'
+    + '<label>Link (optional)<input id="a-url" inputmode="url" placeholder="https://…"></label>';
+  if(kind === 'run-now'){ var left = (DATA.meta.poc || {}).run_now_left; h += '<p>A cloud price check of every shop it can read. '
+    + (left != null ? '<b>' + left + '</b> of 4 left today.' : 'Up to 4 a day.') + '</p>'; }
+  return h;
+}
+function val(id){ var e = $(id); return e ? e.value : ''; }
+var PROG = null;   // the latest scanProgress() for this device's scan
+function scanSheet(){
+  var left = (DATA.meta.poc || {}).run_now_left, none = left === 0, s = scanState();
+  var h = '<div class="sh-head"><b>Scan now</b><button type="button" class="ghost" data-a="close">✕ Close</button></div>';
+  if(s){
+    h += '<div class="review">' + POC.scanBar(PROG || POC.scanProgress(null, s, Date.now()))
+      + '<p class="muted">You can close this; the bar stays at the top of the page, and the page refreshes itself when the scan lands.</p></div>';
+  } else {
+    h += '<div class="review"><p>Read every shop the cloud reads, now (about 130 pages). A bar shows each step as the cloud '
+      + 'reports it, and the page refreshes itself when the scan lands (about 15 minutes). The Chrome-only shops wait for '
+      + 'the laptop\'s next run.</p><p><b>' + (left == null ? 'Up to 4' : left + ' of 4') + '</b> scans left today.</p>'
+      + '<div class="gate-row"><button type="button" data-a="scan-go"' + (none ? ' disabled' : '') + '>↻ Scan now</button>'
+      + '<button type="button" class="ghost" data-a="close">Cancel</button></div></div>';
+  }
+  if(A.sent) h += '<p class="sent" role="status">' + A.sent + '</p>';
+  $('poc-sheet-body').innerHTML = h;
+}
+function drawScan(){
+  var s = scanState(), box = $('poc-progress');
+  if(!s){ box.hidden = true; box.innerHTML = ''; return; }
+  PROG = PROG || POC.scanProgress(null, s, Date.now());
+  box.hidden = false;
+  box.innerHTML = '<b class="prog-h">↻ Scan</b>' + POC.scanBar(PROG);
+  if(A.kind === 'scan' && !$('poc-sheet').hidden) scanSheet();
+}
+// read the cloud's progress file every 15 s while this device's scan runs; reload the page when it is done
+var WATCHING = false;
+function watchScan(){
+  var s = scanState();
+  if(!s){ drawScan(); return; }
+  if(Date.now() - Date.parse(s.at) > 45 * 6e4){ store(SCAN, null); PROG = null; drawScan(); return; }
+  drawScan();
+  if(WATCHING) return;
+  WATCHING = true;
+  get(read(RKEY) || CFG.repo, read(KEY), CFG.path.replace(/dashboard-app\/deals\/$/, '.tmp/deals/') + 'scan.json').catch(function(){ return null; })
+    .then(function(scan){
+      PROG = POC.scanProgress(scan, s, Date.now());
+      drawScan();
+      if(PROG.state === 'done'){ store(SCAN, null); setTimeout(function(){ location.reload(); }, 2500); return; }
+      if(PROG.state === 'failed'){ setTimeout(function(){ store(SCAN, null); PROG = null; drawScan(); }, 120000); return; }
+      setTimeout(function(){ WATCHING = false; watchScan(); }, 15000);
+    });
+}
+function sheet(){
+  if(A.kind === 'scan') return scanSheet();
+  var h = '<div class="sh-head"><b>Actions</b><button type="button" class="ghost" data-a="close">✕ Close</button></div>';
+  h += '<div class="acts">' + ACTS.map(function(a){ return '<button type="button" data-k="' + a[0] + '" aria-pressed="' + (A.kind === a[0]) + '">' + a[1] + '</button>'; }).join('') + '</div>';
+  if(A.kind && !A.req) h += '<div class="aform">' + form(A.kind) + '<p id="a-err" class="gate-msg" role="alert"></p>'
+    + '<button type="button" data-a="review">Review →</button></div>';
+  if(A.req) h += '<div class="review"><p>' + POC.esc(POC.describe(A.req, LABELS())) + '</p>'
+    + '<div class="gate-row"><button type="button" data-a="confirm">✓ Confirm</button><button type="button" class="ghost" data-a="back">← Change</button></div></div>';
+  if(A.sent) h += '<p class="sent" role="status">' + A.sent + '</p>';
+  h += recent();
+  $('poc-sheet-body').innerHTML = h;
+}
+function recent(){
+  var poc = DATA.meta.poc || {}, q = queue(), out = '';
+  if(q.length || REMOTE.length) out += '<h4>Waiting</h4><ul>' + q.map(function(r){ return '<li>◇ on this device (offline): ' + POC.esc(r.body.kind) + '</li>'; }).join('')
+    + REMOTE.map(function(n){ return '<li>◇ in the inbox: ' + POC.esc(n.replace(/\.json$/, '')) + '</li>'; }).join('') + '</ul>';
+  var done = (poc.requests || []).slice().reverse();
+  if(done.length) out += '<h4>Recent</h4><ul>' + done.map(function(r){ var ok = r.result && r.result.ok;
+    return '<li>' + (ok ? '✓' : '✗') + ' ' + POC.esc(r.kind) + (r.group ? ' · ' + POC.esc(r.group) : '') + ' · ' + POC.esc(POC.when(r.applied_at, DATA.meta.today))
+      + (r.result && r.result.msg ? '<small>' + POC.esc(r.result.msg) + '</small>' : '') + '</li>'; }).join('') + '</ul>';
+  if((poc.track || []).length) out += '<h4>Track requests for /deals</h4><ul>' + poc.track.map(function(t){
+    return '<li>+ ' + POC.esc(t.text || t.url) + '</li>'; }).join('') + '</ul>';
+  return out;
+}
+function rnd(){ var a = new Uint8Array(4); crypto.getRandomValues(a); return Array.prototype.map.call(a, function(x){ return 'abcdefghijkmnpqrstuvwxyz23456789'[x % 32]; }).join(''); }
+document.addEventListener('click', function(ev){
+  var t = ev.target.closest('[data-k],[data-a],#poc-act,#poc-scan');
+  if(!t) return;
+  if(t.id === 'poc-act'){ A = {kind: null, req: null}; $('poc-sheet').hidden = false; document.body.classList.add('sheet-open'); return sheet(); }
+  if(t.id === 'poc-scan'){ A = {kind: 'scan', req: null}; $('poc-sheet').hidden = false; document.body.classList.add('sheet-open');
+    sheet(); $('poc-sheet-body').scrollTop = 0; return; }
+  if(t.dataset.a === 'scan-go'){
+    var req = POC.buildRequest('run-now', {}, new Date(), rnd(), /Android|iPhone/.test(navigator.userAgent) ? 'phone' : 'desktop');
+    var now = new Date(), hhmm = ('0' + now.getHours()).slice(-2) + ':' + ('0' + now.getMinutes()).slice(-2);
+    put(req).then(function(ok){
+      if(!ok){ A.sent = '✗ GitHub refused it; no scan started.'; return; }
+      store(SCAN, JSON.stringify({id: req.body.id, at: now.toISOString(), label: hhmm}));
+      PROG = null; A.sent = '';
+      REMOTE.push(req.name);
+      watchScan();
+    }, function(e){ A.sent = e.message === 'token' ? '✗ GitHub refused the token. No scan started.' : '◇ Offline: no scan started. Try again when you are back online.'; })
+    .then(function(){ sheet(); window.pocChrome(DATA); });
+    return;
+  }
+  if(t.dataset.k){ A = {kind: t.dataset.k, req: null, group: A.group}; return sheet(); }
+  var a = t.dataset.a;
+  if(a === 'close'){ $('poc-sheet').hidden = true; document.body.classList.remove('sheet-open'); return; }
+  if(a === 'back'){ A.req = null; return sheet(); }
+  if(a === 'review'){
+    try{
+      A.req = POC.buildRequest(A.kind, {group: val('a-group'), price: val('a-price'), retailer: val('a-retailer'), date: val('a-date'),
+        product: val('a-product'), value: val('a-value'), text: val('a-text'), url: val('a-url')}, new Date(), rnd(), /Android|iPhone/.test(navigator.userAgent) ? 'phone' : 'desktop');
+      A.sent = '';
+    }catch(e){ $('a-err').textContent = e.message; return; }
+    return sheet();
+  }
+  if(a === 'confirm'){
+    var req = A.req; A.req = null; A.kind = null;
+    put(req).then(function(ok){
+      A.sent = ok ? '✓ Sent. The cloud applies it within a few minutes; reopen the app to see it.' : '✗ GitHub refused it; nothing was sent.';
+      if(ok) REMOTE.push(req.name);
+    }, function(e){
+      if(e.message === 'token'){ A.sent = '✗ GitHub refused the token. Nothing sent.'; return; }
+      var q = queue(); q.push(req); store(QUEUE, JSON.stringify(q));
+      A.sent = '◇ Offline: kept on this device; it sends when you are back online.';
+    }).then(function(){ sheet(); window.pocChrome(DATA); });
+  }
+});
+document.addEventListener('change', function(ev){ if(ev.target.id === 'a-group'){ A.group = ev.target.value; if(A.kind === 'bought' || A.kind === 'target') sheet(); } });
+if('serviceWorker' in navigator && !LOCAL) navigator.serviceWorker.register('./sw.js').catch(function(){});
 boot();
 })();
 </script>
